@@ -11,10 +11,12 @@ import android.os.IBinder
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -39,6 +41,9 @@ class WorkerManager @Inject constructor(
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val _rootStatus = MutableStateFlow(RootStatus.Idle)
     val rootStatus = _rootStatus.asStateFlow()
+    private val _rootFailure = MutableStateFlow<String?>(null)
+    val rootFailure = _rootFailure.asStateFlow()
+    private var rootRetry: Job? = null
 
     @Volatile private var registration: Registration? = null
     private val session = ClipboardWorkerSession()
@@ -94,7 +99,12 @@ class WorkerManager @Inject constructor(
     private fun updateUsage() {
         val revoked = synchronized(lock) {
             val changed = session.update(clipboardEnabled || controlConsumers.isNotEmpty(), preferRoot)
-            if (changed) _rootStatus.value = RootStatus.Idle
+            if (changed) {
+                rootRetry?.cancel()
+                rootRetry = null
+                _rootStatus.value = RootStatus.Idle
+                _rootFailure.value = null
+            }
             registration?.takeIf { !mode.enabled || (it.root && !mode.preferRoot) }?.also { registration = null }
         }
         if (revoked != null) scope.launch { destroy(revoked.service) }
@@ -113,8 +123,10 @@ class WorkerManager @Inject constructor(
         }
         if (launch != null) {
             _rootStatus.value = RootStatus.Starting
+            var outcome = RootWorkerLauncher.Result(false, false, "launcher_exception")
             try {
-                if (RootWorkerLauncher.launch(context, launch.token)) {
+                outcome = RootWorkerLauncher.launch(context, launch.token)
+                if (outcome.launched) {
                     withTimeoutOrNull(5_000) { launch.registered.await() }
                 }
             } catch (e: Exception) {
@@ -122,16 +134,18 @@ class WorkerManager @Inject constructor(
             } finally {
                 synchronized(lock) {
                     val registered = registration?.root == true
-                    session.finish(launch, registered)
+                    session.finish(launch, registered, outcome.retryable)
                     if (mode === current) {
-                        // Retry once after a worker that registered dies. Failed grants/startups fall back.
                         _rootStatus.value = if (registered) RootStatus.Ready else RootStatus.Unavailable
+                        _rootFailure.value = if (registered) null else outcome.failure ?: "registration_timeout"
+                        if (!registered) Log.w(TAG, "Root clipboard unavailable: ${_rootFailure.value}")
                     }
                 }
             }
         }
 
         if (mode !== current) return
+        scheduleRootRetry()
         if (isWorkerAlive()) {
             if (clipboardEnabled) requestStartWatching() else requestStopWatching()
             attemptedLegacy = null
@@ -146,6 +160,18 @@ class WorkerManager @Inject constructor(
             } else {
                 networkManager.broadcastMessage(RequestWorkerLaunch(WorkerStarter.command(context)))
             }
+        }
+    }
+
+    private fun scheduleRootRetry() = synchronized(lock) {
+        rootRetry?.cancel()
+        rootRetry = null
+        if (registration?.root == true) return@synchronized
+        val current = mode
+        val wait = session.retryDelayMs() ?: return@synchronized
+        rootRetry = scope.launch {
+            delay(wait)
+            if (mode === current) refresh.trySend(Unit)
         }
     }
 
@@ -209,7 +235,11 @@ class WorkerManager @Inject constructor(
                     val wasCurrent = synchronized(lock) {
                         if (registration !== next) false else {
                             registration = null
-                            if (root) _rootStatus.value = RootStatus.Unavailable
+                            if (root) {
+                                _rootStatus.value = RootStatus.Unavailable
+                                _rootFailure.value = "worker_died"
+                                session.workerDied()
+                            }
                             true
                         }
                     }

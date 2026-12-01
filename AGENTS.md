@@ -2,6 +2,7 @@
 Maintain personal Android fork with root clipboard, reconnect, reviewed controls/presentation and headless management. User authorized replacement on reachable devices and mutual pairing. Origin AlexbeatsZ/Sefirah-Android, upstream shrimqy/Sefirah-Android.
 
 # Current State
+- 2026-12-01 Android 3.2.0.12/code50 installed on K70 with existing signer/ID/key/firstInstallTime/five peers/storage URI retained. Retryable helper launch/registration failures and deaths back off 5/15/45 seconds; authorization denial stops prompts; stable 60-second workers refresh the crash budget. 40 host tests pass. Two root-helper deaths recovered in 6.58/6.67 seconds with the same host PID and four online links. Read docs/design/clipboard-recovery.md before editing. Post-upgrade real-copy acceptance and release publication pending.
 - 2026-12-01 Android 3.2.0.11/code49 is installed on K70 and Pad 6 Pro (ID/firstInstallTime/root/storage grant retained). When the saved storage folder is missing, files are written to the same Download-relative path, which recreates the folder. This was verified live on K70. Pad 4 Plus remains on 3.2.0.10 (offline since 2026-11-26).
 - 2026-11-26 Android 3.2.0.10/code48 is published and installed in place on K70, Pad 6 Pro and Pad 4 Plus. Local IDs, public keys, first-install times and storage grants are preserved. Each has five connected peers; all six Android/desktop devices report 30/30 directed links with matching SPKI pins.
 - Control and independent transfer TLS pin SHA-256 SPKI derived from saved certificates. CryptoUtils initialization is serialized across instances, verifies private-key possession and persists an atomic no-backup fingerprint marker; unreadable/changed existing identity fails closed. API v2 provides unpair/remove, configuration-preserving explicit rebind and public identity status after saved-peer loading. Read docs/design/device-identity.md first.
@@ -27,3 +28,4 @@ docs/design/device-identity.md: SPKI identity, persistent key checks and local a
 docs/fork-management.md: root boundary, API, persistent folder picker and signing.
 docs/device-controls.md, docs/device-presentation.md: negotiated protocols.
 docs/design/reconnection.md: retry/lifecycle scope, local agent document.
+docs/design/clipboard-recovery.md: bounded root helper retries, authorization boundary, token cancellation and diagnostic stages.
