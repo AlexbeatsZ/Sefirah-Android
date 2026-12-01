@@ -168,43 +168,62 @@ class ReceiveFileHandler(
         }
 
         // Normal mode -> storage location or Downloads
-        return when {
-            preferencesRepository?.getStorageLocation()?.first()?.isNotEmpty() == true -> {
-                val storageUri = preferencesRepository.getStorageLocation().first().toUri()
-                val directory = DocumentFile.fromTreeUri(context, storageUri)
-                    ?: throw IOException("Failed to access custom storage")
+        val storageLocation = preferencesRepository?.getStorageLocation()?.first().orEmpty()
+        val relativePath = if (storageLocation.isNotEmpty()) {
+            val storageUri = storageLocation.toUri()
+            createInCustomStorage(metadata, storageUri)?.let { return it }
+            // The chosen folder is gone (deleted or moved) or no longer writable. When it lives under
+            // the shared Download directory, write through the same relative path: MediaStore and the
+            // legacy filesystem both recreate missing directories, which also revives the saved tree grant.
+            StorageLocationPaths.sharedDownloadRelativePath(storageUri)
+                .also { Log.w(TAG, "Custom storage unavailable; writing to ${it ?: Environment.DIRECTORY_DOWNLOADS}") }
+                ?: Environment.DIRECTORY_DOWNLOADS
+        } else {
+            Environment.DIRECTORY_DOWNLOADS
+        }
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            insertDownload(metadata, relativePath)
+        } else {
+            val directory = File(Environment.getExternalStorageDirectory(), relativePath)
+            val fileName = getUniqueFileName(metadata.fileName) { candidate ->
+                File(directory, candidate).exists()
+            }
+            val file = File(directory, fileName)
+            if (!withContext(Dispatchers.IO) {
+                    (directory.isDirectory || directory.mkdirs()) && file.createNewFile()
+                }) throw IOException("Failed to create file in $relativePath")
+            Uri.fromFile(file)
+        }
+    }
+
+    /** Returns null when the saved document tree cannot take a new file. */
+    private fun createInCustomStorage(metadata: FileMetadata, storageUri: Uri): Uri? = try {
+        DocumentFile.fromTreeUri(context, storageUri)
+            ?.takeIf { it.isDirectory && it.canWrite() }
+            ?.let { directory ->
                 val fileName = getUniqueFileName(metadata.fileName) { candidate ->
                     directory.findFile(candidate) != null
                 }
                 directory.createFile(metadata.mimeType, fileName)?.uri
-                    ?: throw IOException("Failed to create file in custom storage")
             }
+    } catch (e: Exception) {
+        Log.w(TAG, "Custom storage access failed", e)
+        null
+    }
 
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                val fileName = getUniqueFileName(metadata.fileName) { candidate ->
-                    downloadFileExists(candidate)
-                }
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, metadata.mimeType)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IOException("Failed to create MediaStore entry")
-            }
-
-            else -> {
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val fileName = getUniqueFileName(metadata.fileName) { candidate ->
-                    File(downloadsDir, candidate).exists()
-                }
-                val file = File(downloadsDir, fileName)
-                if (!withContext(Dispatchers.IO) {
-                        file.createNewFile()
-                    }) throw IOException("Failed to create file in Downloads")
-                Uri.fromFile(file)
-            }
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun insertDownload(metadata: FileMetadata, relativePath: String): Uri {
+        val fileName = getUniqueFileName(metadata.fileName) { candidate ->
+            downloadFileExists(candidate, relativePath)
         }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, metadata.mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+        }
+        return context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Failed to create MediaStore entry in $relativePath")
     }
 
     private fun getUniqueFileName(
@@ -229,10 +248,10 @@ class ReceiveFileHandler(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun downloadFileExists(fileName: String): Boolean {
+    private fun downloadFileExists(fileName: String, relativePath: String): Boolean {
         val projection = arrayOf(MediaStore.Downloads._ID)
         val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?"
-        val selectionArgs = arrayOf(fileName, "${Environment.DIRECTORY_DOWNLOADS}/")
+        val selectionArgs = arrayOf(fileName, "${relativePath.trimEnd('/')}/")
 
         return context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,

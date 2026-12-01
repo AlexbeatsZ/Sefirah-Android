@@ -2,6 +2,7 @@
 Maintain personal Android fork with root clipboard, reconnect, reviewed controls/presentation and headless management. User authorized replacement on reachable devices and mutual pairing. Origin AlexbeatsZ/Sefirah-Android, upstream shrimqy/Sefirah-Android.
 
 # Current State
+- 2026-12-01 Android 3.2.0.11/code49 is installed on K70 only. When the saved storage folder is missing, files are written to the same Download-relative path, which recreates the folder. This was verified live on K70. Pad 6 Pro and Pad 4 Plus remain on 3.2.0.10.
 - 2026-11-26 Android 3.2.0.10/code48 is published and installed in place on K70, Pad 6 Pro and Pad 4 Plus. Local IDs, public keys, first-install times and storage grants are preserved. Each has five connected peers; all six Android/desktop devices report 30/30 directed links with matching SPKI pins.
 - Control and independent transfer TLS pin SHA-256 SPKI derived from saved certificates. CryptoUtils initialization is serialized across instances, verifies private-key possession and persists an atomic no-backup fingerprint marker; unreadable/changed existing identity fails closed. API v2 provides unpair/remove, configuration-preserving explicit rebind and public identity status after saved-peer loading. Read docs/design/device-identity.md first.
 - K70/OMEN/ROG explicitly rebound their old Pad 6 Pro key while retaining device records/settings. Pad 4 Plus's five missing local pairings were restored using matching codes against verified peer identities. Detailed receipt: desktop repository tests/reports/device-identity-deployment-20261126.md.
@@ -9,6 +10,7 @@ Maintain personal Android fork with root clipboard, reconnect, reviewed controls
 - The 2026-11-24 K70 legacy implicit DND rule was deleted from live and persisted policy; next natural boot remains unverified. One-shot control gating and large-image positional fd reads remain included. Do not reboot or drive phone UI solely for acceptance.
 
 # Active Work
+- Upgrade Pad 6 Pro and Pad 4 Plus to 3.2.0.11 when convenient.
 - Next natural K70 boot after the legacy DND cleanup is unverified. Do not reboot or drive the daily-use phone UI solely for acceptance.
 - All three Android devices are updated and paired; physical UI acceptance remains separate from API and transport checks.
 - Long-term background/Doze recovery, actual Bluetooth transitions and wallpaper sharing/revocation UI acceptance remain separate from builds and protocol checks.

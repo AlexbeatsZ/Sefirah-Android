@@ -18,6 +18,8 @@ The root setting does not grant root itself. Allow Sefirah in APatch/KernelSU/Ma
 
 Status also returns rootClipboardStatus and storageLocation. The shell/root-only StoragePickerActivity opens the system document-tree picker at Download/sefirah; the user must confirm the persistent URI permission. The K70 has a newly created Download/sefirah directory and a persisted read/write grant. Force-stop followed by explicit API start preserved its ID, three desktop pairings and folder grant, and restored the root worker. This does not establish recovery from a system low-memory kill or overnight Doze behavior.
 
+If the saved storage folder is deleted or stops accepting new files, receiving does not fail: a tree under primary Download is recreated at the same relative path through MediaStore (mkdirs before Android 10) and the file is written there. Any other unusable location falls back to Download. The saved preference and grant are left unchanged.
+
 ## Fork integration
 
 The branch includes Android reconnect PR #91, device controls #92 and presentation #93, paired with desktop #317/#318. Sharing and remote-control consent defaults remain off. Agent logs and AGENTS.md remain local; this design document is part of the product source.
