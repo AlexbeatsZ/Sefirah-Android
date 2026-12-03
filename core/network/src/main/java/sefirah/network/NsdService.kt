@@ -89,6 +89,7 @@ class NsdService @Inject constructor(val context: Context) {
             }
             serviceInfo.setAttribute("deviceName", broadcast.deviceName)
             serviceInfo.setAttribute("serverPort", port.toString())
+            serviceInfo.setAttribute(MdnsInstance.DEVICE_ID_PROPERTY, broadcast.deviceId)
 
             registrationListener = createRegistrationListener()
             nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, registrationListener)
@@ -119,6 +120,9 @@ class NsdService @Inject constructor(val context: Context) {
 
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo?) {
                 Log.d(TAG, "Service registered successfully: $serviceInfo")
+                val registered = serviceInfo?.serviceName
+                if (registered != null && registered != currentServiceID)
+                    Log.w(TAG, "mDNS instance renamed after a conflict: $registered (TXT deviceId stays $currentServiceID)")
             }
 
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo?) {
@@ -134,8 +138,8 @@ class NsdService @Inject constructor(val context: Context) {
             }
 
             override fun onServiceFound(service: NsdServiceInfo) {
-                // Ignore own service
-                if (service.serviceName == currentServiceID) return
+                // Ignore own service, including one the responder renamed after a conflict
+                if (MdnsInstance.toDeviceId(service.serviceName) == currentServiceID) return
 
                 Log.d(TAG, "Service found: $service")
                 if (service.serviceType == SERVICE_TYPE) {

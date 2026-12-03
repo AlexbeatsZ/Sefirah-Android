@@ -242,7 +242,7 @@ class NetworkDiscovery @Inject constructor(
                 try {
                     val attributes = serviceInfo.attributes
                     if (attributes != null) {
-                        val deviceId = serviceInfo.serviceName
+                        val deviceId = MdnsInstance.toDeviceId(serviceInfo.serviceName, attributes)
                         val port = attributes["serverPort"]?.let { String(it, Charsets.UTF_8).toIntOrNull() }
                             ?: serviceInfo.port.takeIf { it in 1..65535 && it != udpPort }
 
